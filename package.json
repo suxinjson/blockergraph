@@ -1,0 +1,1 @@
+{"description":"BlockerGraph — release risk radar for Jira, built on Forge + Teamwork Graph (Codegeist 2026 entry)","engines":{"node":">=22"},"name":"blockergraph","private":true,"scripts":{"demo":"node src/demo.js","test":"node --test \"test/*.test.js\"","build:ui-data":"node src/build-ui-data.js","preview":"node tools/preview.mjs"},"type":"module","version":"0.1.0"}

@@ -1,0 +1,19 @@
+# Dependencies (project is zero-dependency today; ignore if ever installed)
+node_modules/
+
+# Local environment / secrets — never commit
+.env
+.env.*
+
+# Logs and OS/editor noise
+*.log
+.DS_Store
+.idea/
+.vscode/
+
+# Forge local state: tunnel/debug artifacts are machine-local.
+# NOTE (conservative choice): static/*/build/ is NOT ignored — those files are
+# the Custom UI resources referenced by manifest.yml and must ship with the
+# repo for Forge deployment. src/ and test/ are likewise fully tracked.
+.forge/
+forge-debug.log

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BlockerGraph Impact</title>
+    <style>
+      :root {
+        --bg: #f4f5f7; --surface: #ffffff; --surface-2: #eef1f5;
+        --text: #172b4d; --muted: #5e6c84; --border: #dfe1e6;
+        --accent: #0052cc; --critical: #de350b; --high: #ff5630;
+        --medium: #ff991f; --low: #36b37e; --shadow: 0 1px 3px rgba(9, 30, 66, .13);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1d2125; --surface: #282e33; --surface-2: #2c333a;
+          --text: #e6e8eb; --muted: #9fadbc; --border: #454f59;
+          --accent: #579dff; --shadow: 0 1px 3px rgba(0, 0, 0, .5);
+        }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 16px; background: var(--bg); color: var(--text);
+             font: 14px/1.5 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; max-width: 560px; }
+      h1 { font-size: 17px; margin: 0 0 2px; } h2 { font-size: 13px; margin: 18px 0 6px;
+           text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+      .subtitle { color: var(--muted); margin: 0; }
+      .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+              box-shadow: var(--shadow); padding: 14px 16px; margin-top: 12px; }
+      .big { font-size: 34px; font-weight: 700; line-height: 1.1; }
+      .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+      .chip { background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+              padding: 1px 8px; font-size: 12px; font-weight: 600; }
+      .chip.direct { border-color: var(--accent); color: var(--accent); }
+      .risk { border-left: 5px solid var(--muted); background: var(--surface-2); border-radius: 6px;
+              padding: 8px 12px; margin-bottom: 8px; }
+      .risk.critical { border-left-color: var(--critical); } .risk.high { border-left-color: var(--high); }
+      .risk.medium { border-left-color: var(--medium); } .risk.low { border-left-color: var(--low); }
+      .risk .t { font-weight: 700; } .risk p { margin: 3px 0 0; }
+      .sev { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 1px 8px;
+             border-radius: 999px; color: #fff; margin-right: 6px; }
+      .sev.critical { background: var(--critical); } .sev.high { background: var(--high); }
+      .sev.medium { background: var(--medium); color: #172b4d; } .sev.low { background: var(--low); }
+      .status { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px;
+                font-weight: 600; background: var(--surface-2); border: 1px solid var(--border); }
+      select { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border);
+               background: var(--surface); color: var(--text); }
+      footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
+      .err { color: var(--critical); font-weight: 600; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .grid .card { margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>BlockerGraph Impact</h1>
+    <p class="subtitle" id="subtitle">Loading…</p>
+    <div id="app"></div>
+    <footer id="footer"></footer>
+
+    <script type="module">
+      // Data source: in Forge (stage 3) the panel reads the current issue key
+      // from the Custom UI context and calls invoke('getIssueImpact',
+      // { issueKey }) on the resolver — whose return shape is exactly the
+      // per-issue entries in this preview's data.json. For the offline
+      // preview the issue is chosen with ?issue=PAY-3 or the picker below.
+      const data = await fetch('./data.json').then((r) => {
+        if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
+        return r.json();
+      }).catch((e) => {
+        document.getElementById('subtitle').innerHTML =
+          `<span class="err">Could not load impact data (${e.message}). Run <code>npm run build:ui-data</code> and serve over HTTP (see README).</span>`;
+        throw e;
+      });
+
+      const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      const params = new URLSearchParams(location.search);
+      let current = params.get('issue') || data.defaultIssue;
+      if (!data.impacts[current]) current = data.defaultIssue;
+
+      const TYPE_LABEL = { CRITICAL_PATH: 'Critical path', SINGLE_POINT_BOTTLENECK: 'Bottleneck',
+        ZOMBIE_BLOCKER: 'Zombie blocker', MISSING_DOCS: 'Missing docs' };
+      const chips = (keys, direct = []) => keys.length
+        ? `<div class="chips">${keys.map((k) => `<span class="chip ${direct.includes(k) ? 'direct' : ''}">${esc(k)}</span>`).join('')}</div>`
+        : '<p class="subtitle">None.</p>';
+
+      function render() {
+        const { issue, upstream, downstream, risks } = data.impacts[current];
+        document.getElementById('subtitle').textContent =
+          `${data.project} ${data.version} · single-issue view`;
+        document.getElementById('app').innerHTML = `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+              <strong style="font-size:16px">${esc(issue.key)}</strong>
+              <span class="status">${esc(issue.status)}</span>
+            </div>
+            <div style="margin-top:4px">${esc(issue.summary)}</div>
+            <p class="subtitle" style="margin-top:4px">
+              ${esc(issue.issueType)} · Priority ${esc(issue.priority)} · Assignee ${esc(issue.assignee || 'Unassigned')}
+              · Updated ${esc(String(issue.updated).slice(0, 10))} · Docs: ${issue.hasDocs ? 'linked page' : 'none'}
+            </p>
+            <p style="margin:10px 0 0">Preview picker:
+              <select id="picker">${data.issueKeys.map((k) => `<option ${k === current ? 'selected' : ''}>${k}</option>`).join('')}</select>
+            </p>
+          </div>
+
+          <div class="grid">
+            <div class="card">
+              <div class="big">${downstream.openTransitive.length}</div>
+              <div class="subtitle">open issues held up downstream (direct + transitive)</div>
+            </div>
+            <div class="card">
+              <div class="big">${upstream.openTransitive.length}</div>
+              <div class="subtitle">open issues blocking this one upstream (direct + transitive)</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 style="margin-top:0">Blocked by — who holds this up</h2>
+            ${chips(upstream.transitive, upstream.direct)}
+            <h2>Blocks — who this holds up</h2>
+            ${chips(downstream.transitive, downstream.direct)}
+            ${downstream.versions.length ? `<p class="subtitle" style="margin-top:8px">Downstream fixVersions: ${downstream.versions.map(esc).join(', ')} · projects: ${downstream.projects.map(esc).join(', ')}</p>` : ''}
+          </div>
+
+          <div class="card">
+            <h2 style="margin-top:0">Risk tags on this issue (${risks.length})</h2>
+            ${risks.length ? risks.map((r) => `
+              <div class="risk ${r.severity}">
+                <span class="sev ${r.severity}">${r.severity}</span>
+                <span class="t">${esc(TYPE_LABEL[r.type] || r.type)} — ${esc(r.title)}</span>
+                <p>${esc(r.explanation)}</p>
+              </div>`).join('') : '<p class="subtitle">No risk rule fires on this issue.</p>'}
+          </div>`;
+        document.getElementById('picker').addEventListener('change', (ev) => {
+          current = ev.target.value;
+          history.replaceState(null, '', `?issue=${encodeURIComponent(current)}`);
+          render();
+        });
+        document.getElementById('footer').textContent =
+          `BlockerGraph · computed by the same deterministic engine as the release risk report. Preview data: ${data.source}.`;
+      }
+      render();
+    </script>
+  </body>
+</html>
