@@ -2,11 +2,13 @@
 
 > Codegeist 2026 entry (Apps for Software Teams; bonus targets: Teamwork Graph
 > integration, Best Agents, Atlassian MCP). Submission deadline: Dec 22, 2026
-> 12:00 PT. **Status: deployable wiring done (2026-12-09) — real Forge
-> resolver + Rovo action handlers, live Jira REST data fetching, Teamwork
-> Graph connectivity probe, Custom UI bridge bundle, 33/33 tests. Deployment
-> itself waits on `forge login` (Atlassian API token from the account owner);
-> until then the app id in manifest.yml is still a placeholder.**
+> 12:00 PT. **Status: deployed and live-verified (2026-12-09) — production v2.1.0,
+> development v2.4.0 on the Codegeist demo site
+> (one-atlas-nqxr.atlassian.net). Global page, issue panel and Rovo agent
+> verified against live seeded data (PLAT / Alpha: 500 issues, score 15).
+> 41/41 tests. Remaining: judge installation link (enable Sharing in the
+> Developer Console), Teamwork Graph persisted Cypher registration
+> (execution code shipped, see src/teamwork-graph.js), demo video.**
 
 ## What it is
 
@@ -48,7 +50,9 @@ src/
     jira-raw-sample.js        Raw Jira REST payload sample for adapter tests
   ui/
     graph-layout.js           Pure layered-DAG layout for the SVG graph (unit-tested)
-  index.js                    Resolver entry (stage-3 wiring sketch; dev handlers run on mock data)
+  index.js                    Forge entry: Custom UI resolver + 3 Rovo action handlers
+  forge-data.js               Live Jira REST fetching + Teamwork Graph probe (injected clients)
+  teamwork-graph.js           Persisted Cypher blocks-edge traversal (pending query registration)
   demo.js                     Prints a full risk report for the mock dataset
   build-ui-data.js            Generates the UI preview data.json files from the engine + mock data
 static/
@@ -94,7 +98,7 @@ Alice Chen, zombies PAY-3 (45 days) and PAY-13, missing docs PAY-3/PAY-4/PAY-6.
 ## Run the tests
 
 ```bash
-npm test         # node --test "test/*.test.js" — 33 tests
+npm test         # node --test "test/*.test.js" — 41 tests
 ```
 
 ## Preview the UI (offline)
@@ -126,19 +130,13 @@ the Jira REST mapper (both link directions, non-Blocks links dropped,
 `docKeys` handling), the Graph node mapper, the mock adapter contract, and
 the graph layout (critical-path layering, edge flagging, no node overlap).
 
-## What is NOT done yet (next stages)
+## What is NOT done yet
 
-1. **Stage 0 (blocker):** Forge CLI fails on this VM (`EPERM … chown` on its
-   config rewrite) and no Atlassian account exists yet — deploy/install
-   cannot be verified until the execution environment is fixed and the user
-   registers. Everything in this repo is therefore offline-only so far.
-2. **Stage 1 remainder:** real Teamwork Graph curated queries inside Forge
-   (`requestTeamworkGraph`), Jira REST fetching + Forge Storage caching.
-3. ~~**Stage 2:** Custom UI~~ — **done (offline preview)**: SVG DAG with the
-   critical path highlighted, risk list, issue-panel impact view. See
-   "Preview the UI" above.
-4. **Stage 3:** Rovo agent/actions live on the free Forge demo site
-   (Rovo Enterprise, 90 days), production deploy, judge installation link.
-5. **Stage 4:** Devpost copy — English draft written 2026-12-02
-   (`~/workspace/goals/devpost-codegeist/hidden_files/submission-copy-draft.md`,
-   live-only claims flagged); ≤3-minute demo video still to record.
+1. **Judge installation link:** production is deployed; enabling Sharing in
+   the Developer Console (Distribution) mints the link.
+2. **Teamwork Graph persisted Cypher registration:** execution code is
+   shipped and tested (`src/teamwork-graph.js`); registering the query
+   against the app and pasting the returned queryKey is the remaining step.
+   Until then the blocking graph is built from Jira REST links and every
+   report states its source.
+3. **Demo video + Devpost submission** (deadline Dec 22, 2026 12:00 PT).

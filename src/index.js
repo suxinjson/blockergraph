@@ -29,6 +29,7 @@ import {
   fetchProjectIssues,
   probeTeamworkGraph,
 } from './forge-data.js';
+import { fetchGraphBlockEdges, mergeGraphEdges } from './teamwork-graph.js';
 import { mockIssues, MOCK_PROJECT, MOCK_VERSION } from './mock/demo-data.js';
 
 // Paths are built internally (JQL values escaped in forge-data.js, query
@@ -36,7 +37,8 @@ import { mockIssues, MOCK_PROJECT, MOCK_VERSION } from './mock/demo-data.js';
 // route`` tag must NOT be used with a whole path interpolated: it rejects
 // parameters containing "/" or "?" as path manipulation.
 const requestJira = (path) => api.asUser().requestJira(trustedRoute(path));
-const requestTeamworkGraph = (query) => api.asUser().requestTeamworkGraph(query);
+const requestTeamworkGraph = (query, variables) =>
+  api.asUser().requestTeamworkGraph(query, variables);
 
 function graphIssuesOf(issues) {
   const { blocks, blockedBy } = buildBlockingGraph(issues);
@@ -60,19 +62,29 @@ function demoVersionData(reason) {
 
 export async function getVersionRisk({ projectKey, version } = {}) {
   if (!projectKey || !version) return demoVersionData('no project/version selected');
-  const [issues, graphOk] = await Promise.all([
+  const [fetched, graphOk] = await Promise.all([
     fetchVersionIssues(requestJira, projectKey, version),
     probeTeamworkGraph(requestTeamworkGraph),
   ]);
-  if (!issues.length) {
+  if (!fetched.length) {
     return demoVersionData(`no Jira issues found for ${projectKey} ${version}`);
   }
+  // Persisted Cypher traversal (src/teamwork-graph.js): when the query is
+  // registered, Graph `blocks` edges are unioned with REST links; until
+  // then this returns null and REST links alone build the graph.
+  const graphEdges = await fetchGraphBlockEdges(
+    requestTeamworkGraph,
+    fetched.map((i) => i.key),
+  );
+  const issues = mergeGraphEdges(fetched, graphEdges);
   return {
     project: projectKey,
     version,
-    source: graphOk
-      ? 'live Jira issue links (Teamwork Graph endpoint reachable; graph traversal via persisted Cypher pending registration)'
-      : 'live Jira issue links (Teamwork Graph not answering — scopes not granted or Preview unavailable)',
+    source: graphEdges
+      ? `live Jira issue links + Teamwork Graph persisted Cypher traversal (${graphEdges.length} blocks edges)`
+      : graphOk
+        ? 'live Jira issue links (Teamwork Graph endpoint reachable; persisted Cypher traversal pending registration)'
+        : 'live Jira issue links (Teamwork Graph not answering — scopes not granted or Preview unavailable)',
     demo: false,
     issues: graphIssuesOf(issues),
     report: analyzeRisks(issues),

@@ -1,13 +1,8 @@
 # BlockerGraph — Forge app manifest (Codegeist 2026)
 #
-# STATUS: deployable wiring done 2026-12-09 (resolver + Rovo actions +
-# Jira REST live data + Teamwork Graph probe); awaiting forge login to
-# register/deploy. App id below is still the placeholder. The app id below is a placeholder — `forge create`
-# / `forge register` replaces it with a real one during stage 0/3, once the
-# CLI execution environment is fixed and an Atlassian account is available.
-# Module shapes follow the current Forge docs but must be re-validated with
-# `forge lint` at deploy time (the Teamwork Graph scopes and rovo modules are
-# Preview surface and may drift).
+# STATUS: registered and deployed 2026-12-09 (production v2.1.0,
+# development v2.4.0); live-verified on the Codegeist demo site
+# one-atlas-nqxr.atlassian.net. App id below is the real registered id.
 #
 # Design notes (from the 2026-12-02 research report):
 #   - Category: Apps for Software Teams.

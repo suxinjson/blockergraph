@@ -139,16 +139,20 @@
           : i.statusCategory === 'indeterminate' ? '#0052cc' : '#ff991f';
         const edgeSvg = layout.edges.map((e) =>
           `<path class="edge ${e.critical ? 'cp' : ''}" data-from="${e.from}" data-to="${e.to}" d="${edgePath(e)}" fill="none" stroke="${e.critical ? '#de350b' : '#5e6c84'}" stroke-width="${e.critical ? 3 : 1.5}" marker-end="url(#arrow${e.critical ? '-cp' : ''})" />`).join('');
+        // Truncate node text so it never touches the right edge
+        // (full text stays available in the hover <title>).
+        const fit = (s, max) => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
         const nodeSvg = layout.nodes.map((n) => {
           const issue = byKey.get(n.key);
           const zombie = zombieDays.get(n.key);
+          const meta = fit(`${issue.status} · ${issue.assignee || 'Unassigned'}`, 24);
           return `<g class="node ${cpSet.has(n.key) ? 'cp' : ''}" data-key="${n.key}" transform="translate(${n.x},${n.y})">
             <title>${esc(issue.key)} — ${esc(issue.summary)} (${esc(issue.status)}, ${esc(issue.assignee || 'Unassigned')})</title>
             <rect class="box" width="${n.width}" height="${n.height}" rx="8" fill="${cpSet.has(n.key) ? '#ffebe6' : '#ffffff'}" stroke="${cpSet.has(n.key) ? '#de350b' : '#dfe1e6'}" stroke-width="${cpSet.has(n.key) ? 2.5 : 1.5}"></rect>
             <rect class="${barClass(issue)}" width="8" height="${n.height}" rx="4" fill="${barFill(issue)}"></rect>
-            <text class="key" fill="#172b4d" x="16" y="20" font-size="13" font-weight="700">${esc(n.key)}${zombie ? ' 🧟' : ''}</text>
-            <text class="meta" fill="#5e6c84" x="16" y="37" font-size="11">${esc(issue.status)} · ${esc(issue.assignee || 'Unassigned')}</text>
-            ${zombie ? `<text class="stale" fill="#de350b" x="${n.width - 6}" y="14" font-size="10" font-weight="700" text-anchor="end">STALE ${zombie}d</text>` : ''}
+            <text class="key" fill="#172b4d" x="16" y="20" font-size="13" font-weight="700">${esc(n.key)}</text>
+            <text class="meta" fill="#5e6c84" x="16" y="37" font-size="11">${esc(meta)}</text>
+            ${zombie ? `<text class="stale" fill="#de350b" x="${n.width - 8}" y="16" font-size="10" font-weight="700" text-anchor="end">🧟 STALE ${zombie}d</text>` : ''}
           </g>`;
         }).join('');
         document.getElementById('graph').innerHTML = `

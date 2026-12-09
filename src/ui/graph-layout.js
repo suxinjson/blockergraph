@@ -19,7 +19,7 @@
 // deterministic — same input, same coordinates.
 
 export const DEFAULT_LAYOUT = {
-  nodeWidth: 118,
+  nodeWidth: 152,
   nodeHeight: 46,
   columnGap: 64,
   rowGap: 22,
