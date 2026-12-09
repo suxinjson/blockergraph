@@ -21,7 +21,7 @@
 app:
   runtime:
     name: nodejs24.x
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000 # placeholder
+  id: ari:cloud:ecosystem::app/3a743b89-dca6-4eec-8078-580be9415b2c
 
 modules:
   jira:globalPage:
@@ -30,13 +30,14 @@ modules:
       resolver:
         function: resolver
       title: BlockerGraph — Release Risk Radar
-      icon: resource:global-page:icon.svg
+      icon: resource:global-page;icon.svg
   jira:issuePanel:
     - key: blockergraph-issue-panel
       resource: issue-panel
       resolver:
         function: resolver
       title: BlockerGraph Impact
+      icon: resource:issue-panel;icon.svg
   function:
     - key: resolver
       handler: index.handler
@@ -50,16 +51,16 @@ modules:
     - key: blockergraph-agent
       name: BlockerGraph Agent
       description: >-
-        Answers release-risk questions for a Jira project version: what is
-        still blocking the release, who is a single point of failure, and
-        which stale issues are quietly holding up the chain. All answers are
-        computed by a deterministic rules engine and cite the issues used.
+        Answers release-risk questions for a Jira version: what blocks the
+        release, who is a single point of failure, and which stale issues
+        hold up the chain. Deterministic rules engine; cites issue keys.
       prompt: >-
         You are BlockerGraph, a release-risk analyst. Always ground answers in
-        the action results (issue keys, chain lengths, day counts) and cite
-        the issue keys you used. Never invent issues or statuses.
+        the action results (issue keys, chain lengths, day counts) and cite the
+        issue keys you used. Never invent issues or statuses.
       conversationStarters:
-        - What is still blocking this release, and who is the single point of failure?
+        - What is still blocking this release, and who is the single point of
+          failure?
         - Which stale issues are quietly holding up the chain?
       actions:
         - version-risk
@@ -76,38 +77,43 @@ modules:
       inputs:
         projectKey:
           title: Project key (e.g. PAY)
+          description: Jira project key, for example PAY
           type: string
           required: true
         version:
           title: fixVersion name (e.g. v2.4)
+          description: fixVersion name, for example v2.4
           type: string
           required: true
     - key: issue-impact
       name: Get issue impact
       description: >-
-        Returns what blocks an issue and everything it holds up, directly
-        and transitively, plus the risks that name it.
+        Returns what blocks an issue and everything it holds up, directly and
+        transitively, plus the risks that name it.
       function: issue-impact-action
       actionVerb: GET
       inputs:
         issueKey:
           title: Issue key (e.g. PAY-3)
+          description: Jira issue key, for example PAY-3
           type: string
           required: true
     - key: person-load
       name: Get person blocking load
       description: >-
-        Returns the unfinished blocking issues owned by one person and how
-        many downstream issues they hold up.
+        Returns the unfinished blocking issues owned by one person and how many
+        downstream issues they hold up.
       function: person-load-action
       actionVerb: GET
       inputs:
         projectKey:
           title: Project key (e.g. PAY)
+          description: Jira project key, for example PAY
           type: string
           required: true
         person:
           title: Assignee display name
+          description: Display name of the assignee
           type: string
           required: true
   # Optional (stage 3, if time permits): expose the same actions to
