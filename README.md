@@ -2,8 +2,11 @@
 
 > Codegeist 2026 entry (Apps for Software Teams; bonus targets: Teamwork Graph
 > integration, Best Agents, Atlassian MCP). Submission deadline: Dec 22, 2026
-> 12:00 PT. **Status: offline build — core engine and both Custom UI pages done
-> and tested; Forge deployment and real data channels are later stages.**
+> 12:00 PT. **Status: deployable wiring done (2026-12-09) — real Forge
+> resolver + Rovo action handlers, live Jira REST data fetching, Teamwork
+> Graph connectivity probe, Custom UI bridge bundle, 33/33 tests. Deployment
+> itself waits on `forge login` (Atlassian API token from the account owner);
+> until then the app id in manifest.yml is still a placeholder.**
 
 ## What it is
 
@@ -91,7 +94,7 @@ Alice Chen, zombies PAY-3 (45 days) and PAY-13, missing docs PAY-3/PAY-4/PAY-6.
 ## Run the tests
 
 ```bash
-npm test         # node --test "test/*.test.js" — 28 tests
+npm test         # node --test "test/*.test.js" — 33 tests
 ```
 
 ## Preview the UI (offline)

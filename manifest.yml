@@ -1,6 +1,8 @@
 # BlockerGraph — Forge app manifest (Codegeist 2026)
 #
-# STATUS: offline skeleton. The app id below is a placeholder — `forge create`
+# STATUS: deployable wiring done 2026-12-09 (resolver + Rovo actions +
+# Jira REST live data + Teamwork Graph probe); awaiting forge login to
+# register/deploy. App id below is still the placeholder. The app id below is a placeholder — `forge create`
 # / `forge register` replaces it with a real one during stage 0/3, once the
 # CLI execution environment is fixed and an Atlassian account is available.
 # Module shapes follow the current Forge docs but must be re-validated with
@@ -18,7 +20,7 @@
 
 app:
   runtime:
-    name: nodejs22.x
+    name: nodejs24.x
   id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000 # placeholder
 
 modules:
@@ -38,6 +40,12 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+    - key: version-risk-action
+      handler: index.versionRiskAction
+    - key: issue-impact-action
+      handler: index.issueImpactAction
+    - key: person-load-action
+      handler: index.personLoadAction
   rovo:agent:
     - key: blockergraph-agent
       name: BlockerGraph Agent
@@ -50,6 +58,9 @@ modules:
         You are BlockerGraph, a release-risk analyst. Always ground answers in
         the action results (issue keys, chain lengths, day counts) and cite
         the issue keys you used. Never invent issues or statuses.
+      conversationStarters:
+        - What is still blocking this release, and who is the single point of failure?
+        - Which stale issues are quietly holding up the chain?
       actions:
         - version-risk
         - issue-impact
@@ -60,7 +71,7 @@ modules:
       description: >-
         Returns the deterministic risk report (critical path, bottlenecks,
         zombie blockers, missing docs) for one fixVersion of a project.
-      function: resolver
+      function: version-risk-action
       actionVerb: GET
       inputs:
         projectKey:
@@ -76,7 +87,7 @@ modules:
       description: >-
         Returns what blocks an issue and everything it holds up, directly
         and transitively, plus the risks that name it.
-      function: resolver
+      function: issue-impact-action
       actionVerb: GET
       inputs:
         issueKey:
@@ -88,7 +99,7 @@ modules:
       description: >-
         Returns the unfinished blocking issues owned by one person and how
         many downstream issues they hold up.
-      function: resolver
+      function: person-load-action
       actionVerb: GET
       inputs:
         projectKey:

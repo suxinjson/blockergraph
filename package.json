@@ -1,1 +1,25 @@
-{"description":"BlockerGraph — release risk radar for Jira, built on Forge + Teamwork Graph (Codegeist 2026 entry)","engines":{"node":">=22"},"name":"blockergraph","private":true,"scripts":{"demo":"node src/demo.js","test":"node --test \"test/*.test.js\"","build:ui-data":"node src/build-ui-data.js","preview":"node tools/preview.mjs"},"type":"module","version":"0.1.0"}
+{
+  "description": "BlockerGraph \u2014 release risk radar for Jira, built on Forge + Teamwork Graph (Codegeist 2026 entry)",
+  "engines": {
+    "node": ">=22"
+  },
+  "name": "blockergraph",
+  "private": true,
+  "scripts": {
+    "demo": "node src/demo.js",
+    "test": "node --test \"test/*.test.js\"",
+    "build:ui-data": "node src/build-ui-data.js",
+    "preview": "node tools/preview.mjs",
+    "build:bridge": "esbuild tools/bridge-entry.js --bundle --minify --format=iife --outfile=static/global-page/build/bridge.js && cp static/global-page/build/bridge.js static/issue-panel/build/bridge.js"
+  },
+  "type": "module",
+  "version": "0.1.0",
+  "dependencies": {
+    "@forge/api": "^8.6.0",
+    "@forge/resolver": "^2.0.2"
+  },
+  "devDependencies": {
+    "@forge/bridge": "^7.5.0",
+    "esbuild": "^0.28.2"
+  }
+}

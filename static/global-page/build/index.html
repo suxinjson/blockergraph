@@ -74,6 +74,11 @@
   <body>
     <h1>BlockerGraph — Release Risk Radar</h1>
     <p class="subtitle" id="subtitle">Loading risk report…</p>
+    <form id="picker" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+      <input name="project" placeholder="Project key (e.g. PAY)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)" />
+      <input name="version" placeholder="fixVersion (e.g. v2.4)" style="padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)" />
+      <button type="submit" style="padding:6px 14px;border:0;border-radius:6px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer">Analyse release</button>
+    </form>
 
     <header class="top" style="margin-top:16px">
       <div class="score-card">
@@ -104,19 +109,35 @@
 
     <footer id="footer"></footer>
 
+    <script src="./bridge.js"></script>
     <script type="module">
       import { layoutGraph, edgePath } from './graph-layout.js';
 
-      // Data source: in Forge (stage 3) this page will call the resolver via
-      // @forge/bridge — invoke('getVersionRisk', { projectKey, version }) —
-      // whose return shape is exactly the data.json used for this preview.
-      const data = await fetch('./data.json').then((r) => {
+      // Data source: inside Forge, call the resolver via the bundled
+      // @forge/bridge (bridge.js); offline preview falls back to data.json.
+      const params = new URLSearchParams(location.search);
+      const picker = document.getElementById('picker');
+      picker.project.value = params.get('project') || '';
+      picker.version.value = params.get('version') || '';
+      async function loadData() {
+        if (window.BlockerBridge?.invoke) {
+          try {
+            return await Promise.race([
+              window.BlockerBridge.invoke('getVersionRisk', {
+                projectKey: params.get('project') || undefined,
+                version: params.get('version') || undefined,
+              }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 15000)),
+            ]);
+          } catch (e) { console.warn('bridge invoke failed, using preview data', e); }
+        }
+        const r = await fetch('./data.json');
         if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
         return r.json();
-      }).catch((e) => {
+      }
+      const data = await loadData().catch((e) => {
         document.getElementById('subtitle').innerHTML =
-          `<span class="err">Could not load the risk report (${e.message}). ` +
-          `Run <code>npm run build:ui-data</code> and serve this folder over HTTP (see README).</span>`;
+          `<span class="err">Could not load the risk report (${e.message}).</span>`;
         throw e;
       });
 
@@ -129,7 +150,7 @@
       const cpSet = new Set(report.criticalPath);
 
       document.getElementById('subtitle').textContent =
-        `Project ${data.project} · fixVersion ${data.version} · ${report.issueCount} issues (${report.openCount} open) · generated ${new Date(report.generatedAt).toUTCString()}`;
+        `Project ${data.project} · fixVersion ${data.version} · ${report.issueCount} issues (${report.openCount} open) · ${data.source || ''}`;
       document.getElementById('score').textContent = report.score.value;
       const levelEl = document.getElementById('level');
       levelEl.textContent = report.score.level; levelEl.className = `level ${report.score.level}`;

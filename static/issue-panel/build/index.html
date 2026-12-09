@@ -56,18 +56,32 @@
     <div id="app"></div>
     <footer id="footer"></footer>
 
+    <script src="./bridge.js"></script>
     <script type="module">
-      // Data source: in Forge (stage 3) the panel reads the current issue key
-      // from the Custom UI context and calls invoke('getIssueImpact',
-      // { issueKey }) on the resolver — whose return shape is exactly the
-      // per-issue entries in this preview's data.json. For the offline
-      // preview the issue is chosen with ?issue=PAY-3 or the picker below.
-      const data = await fetch('./data.json').then((r) => {
+      // Data source: inside Forge, invoke('getIssueImpact') — the resolver
+      // reads the current issue from context. Offline preview: data.json.
+      async function loadData() {
+        const wanted = new URLSearchParams(location.search).get('issue') || undefined;
+        if (window.BlockerBridge?.invoke) {
+          try {
+            const impact = await Promise.race([
+              window.BlockerBridge.invoke('getIssueImpact', { issueKey: wanted }),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 15000)),
+            ]);
+            if (impact && !impact.error && impact.issue) {
+              const key = impact.issue.key;
+              return { project: key.split('-')[0], version: impact.source || '',
+                       defaultIssue: key, issueKeys: [key], impacts: { [key]: impact } };
+            }
+          } catch (e) { console.warn('bridge invoke failed, using preview data', e); }
+        }
+        const r = await fetch('./data.json');
         if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
         return r.json();
-      }).catch((e) => {
+      }
+      const data = await loadData().catch((e) => {
         document.getElementById('subtitle').innerHTML =
-          `<span class="err">Could not load impact data (${e.message}). Run <code>npm run build:ui-data</code> and serve over HTTP (see README).</span>`;
+          `<span class="err">Could not load impact data (${e.message}).</span>`;
         throw e;
       });
 

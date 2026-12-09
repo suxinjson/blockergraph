@@ -1,48 +1,151 @@
-// index.js — Forge resolver entry point (stage 3 wiring, NOT yet deployable).
+// index.js — Forge entry points: Custom UI resolver + Rovo action handlers.
 //
-// The offline skeleton keeps every piece of real logic in src/engine/ and
-// src/adapters/, which have zero Forge dependencies and are fully unit
-// tested. This file is the thin platform shell that will, inside Forge:
-//
-//   1. receive requests from the Custom UI (global page / issue panel) and
-//      from the Rovo actions declared in manifest.yml,
-//   2. fetch issues through the Teamwork Graph adapter, falling back to the
-//      Jira REST adapter when the Graph channel returns an empty set
-//      (the known silent-empty behaviour when graph scopes were not granted),
-//   3. run the deterministic risk engine and return its report.
-//
-// The @forge/resolver wiring is sketched in comments because the Forge
-// packages are only installed by `forge create` in the deploy environment:
-//
-//   import Resolver from '@forge/resolver';
-//   import { fetchIssues } from './data/fetch-issues.js'; // stage 3
-//   const resolver = new Resolver();
-//   resolver.define('getVersionRisk', async ({ payload }) => { ... });
-//   resolver.define('getIssueImpact', async ({ payload }) => { ... });
-//   resolver.define('getPersonLoad',  async ({ payload }) => { ... });
-//   export const handler = resolver.getDefinitions();
+// Wired 2026-12-09 (deploy-prep session). Live data comes from Jira REST via
+// @forge/api asUser (see src/forge-data.js for why REST builds the blocking
+// graph today and what the Teamwork Graph channel does/doesn't do yet).
+// When no project/version is known, or Jira returns nothing for it, the
+// labelled demo dataset is served instead so the UI always renders — the
+// `source` field says exactly which happened; demo numbers are never
+// presented as a live report.
+
+import Resolver from '@forge/resolver';
+import api, { route } from '@forge/api';
 
 import { analyzeRisks, analyzeIssueImpact } from './engine/risk-engine.js';
-import { MockTeamworkGraphAdapter } from './adapters/teamwork-graph-adapter.js';
-import { mockIssues } from './mock/demo-data.js';
+import { buildBlockingGraph, downstreamImpact } from './engine/graph.js';
+import {
+  fetchVersionIssues,
+  fetchIssueGraph,
+  fetchProjectIssues,
+  probeTeamworkGraph,
+} from './forge-data.js';
+import { mockIssues, MOCK_PROJECT, MOCK_VERSION } from './mock/demo-data.js';
 
-// Offline/dev handler: same shapes the Forge definitions will return, served
-// from the mock dataset so the UI can be developed before stage 3 lands.
-const devAdapter = new MockTeamworkGraphAdapter(mockIssues);
+const requestJira = (path) => api.asUser().requestJira(route`${path}`);
+const requestTeamworkGraph = (query) => api.asUser().requestTeamworkGraph(query);
 
-export async function getVersionRisk({ projectKey, version, now } = {}) {
-  const issues = await devAdapter.fetchIssuesByVersion(projectKey, version);
-  return analyzeRisks(issues, { now });
+function graphIssuesOf(issues) {
+  const { blocks, blockedBy } = buildBlockingGraph(issues);
+  const keys = new Set([...blocks.keys(), ...blockedBy.keys()]);
+  return issues.filter((i) => keys.has(i.key));
 }
 
-export async function getIssueImpact({ issueKey, projectKey, version, now } = {}) {
-  const issues = await devAdapter.fetchIssuesByVersion(projectKey, version);
-  return analyzeIssueImpact(issues, issueKey, { now });
-}
-
-export async function handler() {
-  throw new Error(
-    'BlockerGraph resolver is an offline skeleton: use getVersionRisk/getIssueImpact ' +
-      'for development, and wire @forge/resolver here during stage 3.',
+function demoVersionData(reason) {
+  const issues = mockIssues.filter(
+    (i) => i.key.startsWith(`${MOCK_PROJECT}-`) && i.fixVersions.includes(MOCK_VERSION),
   );
+  return {
+    project: MOCK_PROJECT,
+    version: MOCK_VERSION,
+    source: `demo dataset (${reason}) — enter a project key and fixVersion for a live report`,
+    demo: true,
+    issues: graphIssuesOf(issues),
+    report: analyzeRisks(issues),
+  };
 }
+
+export async function getVersionRisk({ projectKey, version } = {}) {
+  if (!projectKey || !version) return demoVersionData('no project/version selected');
+  const [issues, graphOk] = await Promise.all([
+    fetchVersionIssues(requestJira, projectKey, version),
+    probeTeamworkGraph(requestTeamworkGraph),
+  ]);
+  if (!issues.length) {
+    return demoVersionData(`no Jira issues found for ${projectKey} ${version}`);
+  }
+  return {
+    project: projectKey,
+    version,
+    source: graphOk
+      ? 'live Jira issue links (Teamwork Graph endpoint reachable; graph traversal via persisted Cypher pending registration)'
+      : 'live Jira issue links (Teamwork Graph not answering — scopes not granted or Preview unavailable)',
+    demo: false,
+    issues: graphIssuesOf(issues),
+    report: analyzeRisks(issues),
+  };
+}
+
+export async function getIssueImpact({ issueKey } = {}) {
+  if (!issueKey) return { error: 'issueKey is required' };
+  const issues = await fetchIssueGraph(requestJira, issueKey);
+  const impact = analyzeIssueImpact(issues, issueKey);
+  if (!impact) {
+    const demo = analyzeIssueImpact(mockIssues, issueKey);
+    if (demo) return { ...demo, demo: true, source: 'demo dataset' };
+    return { error: `Issue ${issueKey} not found or not visible to you.` };
+  }
+  return { ...impact, demo: false, source: 'live Jira issue links' };
+}
+
+export async function getPersonLoad({ projectKey, person } = {}) {
+  if (!projectKey || !person) return { error: 'projectKey and person are required' };
+  let issues = await fetchProjectIssues(requestJira, projectKey);
+  let demo = false;
+  if (!issues.length && projectKey === MOCK_PROJECT) {
+    issues = mockIssues;
+    demo = true;
+  }
+  const mine = issues.filter(
+    (i) => i.assignee === person && i.statusCategory !== 'done',
+  );
+  const blocking = mine
+    .map((i) => ({ key: i.key, summary: i.summary, downstream: downstreamImpact(issues, i.key) }))
+    .filter((i) => i.downstream.openTransitive.length > 0);
+  const heldUp = new Set(blocking.flatMap((i) => i.downstream.openTransitive));
+  return {
+    person,
+    project: projectKey,
+    demo,
+    openIssues: mine.length,
+    blockingIssues: blocking,
+    downstreamHeldUp: heldUp.size,
+    summary:
+      `${person} owns ${mine.length} open issue(s) in ${projectKey}; ` +
+      `${blocking.length} of them block other open work, holding up ` +
+      `${heldUp.size} downstream issue(s) in total.`,
+  };
+}
+
+// ── Custom UI resolver ──────────────────────────────────────────────────────
+const resolver = new Resolver();
+resolver.define('getVersionRisk', async ({ payload }) => getVersionRisk(payload || {}));
+resolver.define('getIssueImpact', async ({ payload, context }) =>
+  getIssueImpact({
+    issueKey: payload?.issueKey || context?.extension?.issue?.key,
+  }),
+);
+resolver.define('getPersonLoad', async ({ payload }) => getPersonLoad(payload || {}));
+export const handler = resolver.getDefinitions();
+
+// ── Rovo actions (direct named exports; never throw, return {error}) ───────
+async function asAction(fn, payload) {
+  try {
+    const result = await fn(payload || {});
+    return result?.error ? result : { found: true, ...result };
+  } catch (e) {
+    return { error: `BlockerGraph could not compute that: ${e.message}` };
+  }
+}
+
+export const versionRiskAction = (payload) =>
+  asAction(async (p) => {
+    const data = await getVersionRisk(p);
+    return {
+      project: data.project,
+      version: data.version,
+      demo: data.demo,
+      source: data.source,
+      score: data.report.score,
+      criticalPath: data.report.criticalPath,
+      risks: data.report.risks.map((r) => ({
+        type: r.type,
+        severity: r.severity,
+        title: r.title,
+        issueKeys: r.issueKeys,
+        explanation: r.explanation,
+      })),
+    };
+  }, payload);
+
+export const issueImpactAction = (payload) => asAction(getIssueImpact, payload);
+export const personLoadAction = (payload) => asAction(getPersonLoad, payload);
