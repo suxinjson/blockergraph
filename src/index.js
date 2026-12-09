@@ -8,8 +8,18 @@
 // `source` field says exactly which happened; demo numbers are never
 // presented as a live report.
 
-import Resolver from '@forge/resolver';
-import api, { route } from '@forge/api';
+import ResolverModule from '@forge/resolver';
+import apiModule, { assumeTrustedRoute } from '@forge/api';
+import { pickDefault } from './interop.js';
+
+// @forge/* are CJS with exports.default; under Forge's webpack bundling a
+// plain default import binds to the namespace object, not the class/client
+// (2026-12-09: "out_namespaceObject is not a constructor" killed every
+// resolver invoke). Unwrap defensively — see src/interop.js.
+const Resolver = pickDefault(ResolverModule, (c) => typeof c === 'function');
+const api = pickDefault(apiModule, (c) => typeof c?.asUser === 'function');
+const trustedRoute =
+  assumeTrustedRoute ?? apiModule?.assumeTrustedRoute ?? apiModule?.default?.assumeTrustedRoute;
 
 import { analyzeRisks, analyzeIssueImpact } from './engine/risk-engine.js';
 import { buildBlockingGraph, downstreamImpact } from './engine/graph.js';
@@ -21,7 +31,11 @@ import {
 } from './forge-data.js';
 import { mockIssues, MOCK_PROJECT, MOCK_VERSION } from './mock/demo-data.js';
 
-const requestJira = (path) => api.asUser().requestJira(route`${path}`);
+// Paths are built internally (JQL values escaped in forge-data.js, query
+// string via URLSearchParams), so assumeTrustedRoute is safe here. The
+// route`` tag must NOT be used with a whole path interpolated: it rejects
+// parameters containing "/" or "?" as path manipulation.
+const requestJira = (path) => api.asUser().requestJira(trustedRoute(path));
 const requestTeamworkGraph = (query) => api.asUser().requestTeamworkGraph(query);
 
 function graphIssuesOf(issues) {

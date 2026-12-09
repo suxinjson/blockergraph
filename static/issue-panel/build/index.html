@@ -46,6 +46,9 @@
                background: var(--surface); color: var(--text); }
       footer { color: var(--muted); font-size: 12px; margin-top: 16px; }
       .err { color: var(--critical); font-weight: 600; }
+      .demo-badge { display: inline-block; padding: 1px 8px; border-radius: 999px;
+        background: var(--medium); color: #172b4d; font-size: 11px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
       .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
       .grid .card { margin-top: 12px; }
     </style>
@@ -61,23 +64,36 @@
       // Data source: inside Forge, invoke('getIssueImpact') — the resolver
       // reads the current issue from context. Offline preview: data.json.
       async function loadData() {
+        // Inside Forge the resolver reads the current issue key from context
+        // when no explicit ?issue= is given — that live result always wins.
+        // The bundled data.json is only a labelled demo fallback, and any
+        // invoke error is surfaced in the subtitle instead of being
+        // silently swallowed (2026-12-09: a resolver crash made this panel
+        // show mock PAY-3 with no hint anything was wrong).
         const wanted = new URLSearchParams(location.search).get('issue') || undefined;
+        let invokeError = null;
         if (window.BlockerBridge?.invoke) {
           try {
             const impact = await Promise.race([
               window.BlockerBridge.invoke('getIssueImpact', { issueKey: wanted }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 15000)),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 20000)),
             ]);
             if (impact && !impact.error && impact.issue) {
               const key = impact.issue.key;
               return { project: key.split('-')[0], version: impact.source || '',
+                       demo: impact.demo === true, source: impact.source || '',
                        defaultIssue: key, issueKeys: [key], impacts: { [key]: impact } };
             }
-          } catch (e) { console.warn('bridge invoke failed, using preview data', e); }
+            invokeError = impact?.error || 'empty resolver response';
+          } catch (e) { invokeError = e.message; console.warn('bridge invoke failed', e); }
         }
         const r = await fetch('./data.json');
         if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
-        return r.json();
+        const fixture = await r.json();
+        return { ...fixture, demo: true,
+                 source: invokeError
+                   ? `demo dataset — live lookup failed (${invokeError})`
+                   : (fixture.source || 'demo dataset') };
       }
       const data = await loadData().catch((e) => {
         document.getElementById('subtitle').innerHTML =
@@ -98,8 +114,9 @@
 
       function render() {
         const { issue, upstream, downstream, risks } = data.impacts[current];
-        document.getElementById('subtitle').textContent =
-          `${data.project} ${data.version} · single-issue view`;
+        document.getElementById('subtitle').innerHTML =
+          (data.demo ? '<span class="demo-badge">Demo data</span>' : '') +
+          esc(`${data.project} · single-issue view · ${data.source || data.version || ''}`);
         document.getElementById('app').innerHTML = `
           <div class="card">
             <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
@@ -111,9 +128,9 @@
               ${esc(issue.issueType)} · Priority ${esc(issue.priority)} · Assignee ${esc(issue.assignee || 'Unassigned')}
               · Updated ${esc(String(issue.updated).slice(0, 10))} · Docs: ${issue.hasDocs ? 'linked page' : 'none'}
             </p>
-            <p style="margin:10px 0 0">Preview picker:
+            ${data.issueKeys.length > 1 ? `<p style="margin:10px 0 0">Demo picker:
               <select id="picker">${data.issueKeys.map((k) => `<option ${k === current ? 'selected' : ''}>${k}</option>`).join('')}</select>
-            </p>
+            </p>` : ''}
           </div>
 
           <div class="grid">
@@ -144,13 +161,13 @@
                 <p>${esc(r.explanation)}</p>
               </div>`).join('') : '<p class="subtitle">No risk rule fires on this issue.</p>'}
           </div>`;
-        document.getElementById('picker').addEventListener('change', (ev) => {
+        document.getElementById('picker')?.addEventListener('change', (ev) => {
           current = ev.target.value;
           history.replaceState(null, '', `?issue=${encodeURIComponent(current)}`);
           render();
         });
         document.getElementById('footer').textContent =
-          `BlockerGraph · computed by the same deterministic engine as the release risk report. Preview data: ${data.source}.`;
+          `BlockerGraph · computed by the same deterministic engine as the release risk report. Source: ${data.source || 'demo dataset'}.`;
       }
       render();
     </script>

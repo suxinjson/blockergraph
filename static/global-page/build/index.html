@@ -62,8 +62,23 @@
       .filter-note button { margin-left: 8px; }
       svg text { font-family: inherit; }
       .node { cursor: pointer; }
-      .node rect.box { stroke-width: 1.5; }
+      /* Node colours MUST come from CSS, not SVG presentation attributes:
+         fill="var(--surface)" is invalid as an attribute (var() only works
+         in style/CSS), so browsers fell back to black fill + black text —
+         the "black rectangles" seen on the demo site 2026-12-09. */
+      .node rect.box { fill: var(--surface); stroke: var(--border); stroke-width: 1.5; }
       .node.cp rect.box { fill: var(--cp-fill); stroke: var(--critical); stroke-width: 2.5; }
+      .node rect.bar-todo { fill: var(--todo); }
+      .node rect.bar-progress { fill: var(--progress); }
+      .node rect.bar-done { fill: var(--done); }
+      .node text.key { fill: var(--text); }
+      .node text.meta { fill: var(--muted); }
+      .node text.stale { fill: var(--critical); }
+      .arrow-fill { fill: var(--muted); }
+      .arrow-fill-cp { fill: var(--critical); }
+      .demo-badge { display: inline-block; padding: 1px 8px; border-radius: 999px;
+        background: var(--medium); color: #172b4d; font-size: 11px; font-weight: 700;
+        text-transform: uppercase; letter-spacing: .04em; margin-right: 6px; }
       .node.dim, .edge.dim { opacity: .25; }
       .edge { fill: none; stroke: var(--muted); stroke-width: 1.5; }
       .edge.cp { stroke: var(--critical); stroke-width: 3; }
@@ -119,15 +134,16 @@
       const picker = document.getElementById('picker');
       picker.project.value = params.get('project') || '';
       picker.version.value = params.get('version') || '';
-      async function loadData() {
+
+      async function loadData(projectKey, version) {
         if (window.BlockerBridge?.invoke) {
           try {
             return await Promise.race([
               window.BlockerBridge.invoke('getVersionRisk', {
-                projectKey: params.get('project') || undefined,
-                version: params.get('version') || undefined,
+                projectKey: projectKey || undefined,
+                version: version || undefined,
               }),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 15000)),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('bridge timeout')), 20000)),
             ]);
           } catch (e) { console.warn('bridge invoke failed, using preview data', e); }
         }
@@ -135,80 +151,17 @@
         if (!r.ok) throw new Error(`data.json: HTTP ${r.status}`);
         return r.json();
       }
-      const data = await loadData().catch((e) => {
-        document.getElementById('subtitle').innerHTML =
-          `<span class="err">Could not load the risk report (${e.message}).</span>`;
-        throw e;
-      });
 
-      const { report, issues } = data;
-      const byKey = new Map(issues.map((i) => [i.key, i]));
-      const zombieDays = new Map();
-      for (const r of report.risks) {
-        if (r.type === 'ZOMBIE_BLOCKER') zombieDays.set(r.issueKeys[0], r.details.daysStale);
-      }
-      const cpSet = new Set(report.criticalPath);
-
-      document.getElementById('subtitle').textContent =
-        `Project ${data.project} · fixVersion ${data.version} · ${report.issueCount} issues (${report.openCount} open) · ${data.source || ''}`;
-      document.getElementById('score').textContent = report.score.value;
-      const levelEl = document.getElementById('level');
-      levelEl.textContent = report.score.level; levelEl.className = `level ${report.score.level}`;
-      document.getElementById('score-method').textContent = report.score.method;
-
-      const CARDS = [
-        ['CRITICAL_PATH', 'Critical-path risks', () => `${report.criticalPath.length} issues long`],
-        ['SINGLE_POINT_BOTTLENECK', 'Single-person bottlenecks', () => 'one person, many chains'],
-        ['ZOMBIE_BLOCKER', 'Zombie blockers', () => 'stale > 14 days, still blocking'],
-        ['MISSING_DOCS', 'Key issues missing docs', () => 'no linked Confluence page'],
-      ];
-      document.getElementById('counts').innerHTML = CARDS.map(([type, label, hint]) => `
-        <div class="count-card"><div class="n">${report.counts[type] || 0}</div>
-        <div class="label">${label}</div><div class="subtitle" style="font-size:12px">${hint()}</div></div>`).join('');
-
-      // ── SVG blocking graph ──────────────────────────────────────────────
-      const edges = [];
-      for (const issue of issues) {
-        for (const link of issue.links || []) {
-          if (link.type === 'blocks') edges.push({ from: issue.key, to: link.otherKey });
-          if (link.type === 'is blocked by') edges.push({ from: link.otherKey, to: issue.key });
-        }
-      }
-      const layout = layoutGraph(issues, edges, { criticalPath: report.criticalPath });
-      const statusColor = (i) => i.statusCategory === 'done' ? 'var(--done)'
-        : i.statusCategory === 'indeterminate' ? 'var(--progress)' : 'var(--todo)';
       const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-
-      const edgeSvg = layout.edges.map((e) =>
-        `<path class="edge ${e.critical ? 'cp' : ''}" data-from="${e.from}" data-to="${e.to}" d="${edgePath(e)}" marker-end="url(#arrow${e.critical ? '-cp' : ''})" />`).join('');
-      const nodeSvg = layout.nodes.map((n) => {
-        const issue = byKey.get(n.key);
-        const zombie = zombieDays.get(n.key);
-        return `<g class="node ${cpSet.has(n.key) ? 'cp' : ''}" data-key="${n.key}" transform="translate(${n.x},${n.y})">
-          <title>${esc(issue.key)} — ${esc(issue.summary)} (${esc(issue.status)}, ${esc(issue.assignee || 'Unassigned')})</title>
-          <rect class="box" width="${n.width}" height="${n.height}" rx="8" fill="var(--surface)" stroke="var(--border)"></rect>
-          <rect width="8" height="${n.height}" rx="4" fill="${statusColor(issue)}"></rect>
-          <text x="16" y="20" font-size="13" font-weight="700" fill="var(--text)">${esc(n.key)}${zombie ? ' 🧟' : ''}</text>
-          <text x="16" y="37" font-size="11" fill="var(--muted)">${esc(issue.status)} · ${esc(issue.assignee || 'Unassigned')}</text>
-          ${zombie ? `<text x="${n.width - 6}" y="14" font-size="10" font-weight="700" fill="var(--critical)" text-anchor="end">STALE ${zombie}d</text>` : ''}
-        </g>`;
-      }).join('');
-      document.getElementById('graph').innerHTML = `
-        <svg viewBox="0 0 ${layout.width} ${layout.height}" width="100%" role="img" aria-label="Blocking graph" style="min-width:760px">
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--muted)"></path></marker>
-            <marker id="arrow-cp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--critical)"></path></marker>
-          </defs>${edgeSvg}${nodeSvg}</svg>`;
-
-      // ── Risk list + node-click filtering ────────────────────────────────
       const TYPE_LABEL = { CRITICAL_PATH: 'Critical path', SINGLE_POINT_BOTTLENECK: 'Bottleneck',
         ZOMBIE_BLOCKER: 'Zombie blocker', MISSING_DOCS: 'Missing docs' };
-      const risksEl = document.getElementById('risks');
-      const noteEl = document.getElementById('filter-note');
       let filterKey = null;
+      let currentReport = null;
+
       function renderRisks() {
+        const report = currentReport;
+        const risksEl = document.getElementById('risks');
+        const noteEl = document.getElementById('filter-note');
         const list = filterKey ? report.risks.filter((r) => r.issueKeys.includes(filterKey)) : report.risks;
         risksEl.innerHTML = list.map((r) => `
           <article class="risk ${r.severity}">
@@ -222,6 +175,73 @@
         document.querySelectorAll('.node').forEach((g) => g.classList.toggle('dim', !!filterKey && filterKey !== g.dataset.key));
         document.querySelectorAll('.edge').forEach((p) => p.classList.toggle('dim', !!filterKey && p.dataset.from !== filterKey && p.dataset.to !== filterKey));
       }
+
+      function render(data) {
+        const { report, issues } = data;
+        currentReport = report;
+        filterKey = null;
+        const byKey = new Map(issues.map((i) => [i.key, i]));
+        const zombieDays = new Map();
+        for (const r of report.risks) {
+          if (r.type === 'ZOMBIE_BLOCKER') zombieDays.set(r.issueKeys[0], r.details.daysStale);
+        }
+        const cpSet = new Set(report.criticalPath);
+        const isDemo = data.demo !== false; // data.json fixture has no demo flag
+        document.getElementById('subtitle').innerHTML =
+          (isDemo ? '<span class="demo-badge">Demo data</span>' : '') +
+          esc(`Project ${data.project} · fixVersion ${data.version} · ${report.issueCount} issues (${report.openCount} open) · ${data.source || ''}`);
+        document.getElementById('score').textContent = report.score.value;
+        const levelEl = document.getElementById('level');
+        levelEl.textContent = report.score.level; levelEl.className = `level ${report.score.level}`;
+        document.getElementById('score-method').textContent = report.score.method;
+
+        const CARDS = [
+          ['CRITICAL_PATH', 'Critical-path risks', () => `${report.criticalPath.length} issues long`],
+          ['SINGLE_POINT_BOTTLENECK', 'Single-person bottlenecks', () => 'one person, many chains'],
+          ['ZOMBIE_BLOCKER', 'Zombie blockers', () => 'stale > 14 days, still blocking'],
+          ['MISSING_DOCS', 'Key issues missing docs', () => 'no linked Confluence page'],
+        ];
+        document.getElementById('counts').innerHTML = CARDS.map(([type, label, hint]) => `
+          <div class="count-card"><div class="n">${report.counts[type] || 0}</div>
+          <div class="label">${label}</div><div class="subtitle" style="font-size:12px">${hint()}</div></div>`).join('');
+
+        const edges = [];
+        for (const issue of issues) {
+          for (const link of issue.links || []) {
+            if (link.type === 'blocks') edges.push({ from: issue.key, to: link.otherKey });
+            if (link.type === 'is blocked by') edges.push({ from: link.otherKey, to: issue.key });
+          }
+        }
+        const layout = layoutGraph(issues, edges, { criticalPath: report.criticalPath });
+        const barClass = (i) => i.statusCategory === 'done' ? 'bar-done'
+          : i.statusCategory === 'indeterminate' ? 'bar-progress' : 'bar-todo';
+        const edgeSvg = layout.edges.map((e) =>
+          `<path class="edge ${e.critical ? 'cp' : ''}" data-from="${e.from}" data-to="${e.to}" d="${edgePath(e)}" marker-end="url(#arrow${e.critical ? '-cp' : ''})" />`).join('');
+        const nodeSvg = layout.nodes.map((n) => {
+          const issue = byKey.get(n.key);
+          const zombie = zombieDays.get(n.key);
+          return `<g class="node ${cpSet.has(n.key) ? 'cp' : ''}" data-key="${n.key}" transform="translate(${n.x},${n.y})">
+            <title>${esc(issue.key)} — ${esc(issue.summary)} (${esc(issue.status)}, ${esc(issue.assignee || 'Unassigned')})</title>
+            <rect class="box" width="${n.width}" height="${n.height}" rx="8"></rect>
+            <rect class="${barClass(issue)}" width="8" height="${n.height}" rx="4"></rect>
+            <text class="key" x="16" y="20" font-size="13" font-weight="700">${esc(n.key)}${zombie ? ' 🧟' : ''}</text>
+            <text class="meta" x="16" y="37" font-size="11">${esc(issue.status)} · ${esc(issue.assignee || 'Unassigned')}</text>
+            ${zombie ? `<text class="stale" x="${n.width - 6}" y="14" font-size="10" font-weight="700" text-anchor="end">STALE ${zombie}d</text>` : ''}
+          </g>`;
+        }).join('');
+        document.getElementById('graph').innerHTML = `
+          <svg viewBox="0 0 ${layout.width} ${layout.height}" width="100%" role="img" aria-label="Blocking graph" style="min-width:760px">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path class="arrow-fill" d="M 0 0 L 10 5 L 0 10 z"></path></marker>
+              <marker id="arrow-cp" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path class="arrow-fill-cp" d="M 0 0 L 10 5 L 0 10 z"></path></marker>
+            </defs>${edgeSvg}${nodeSvg}</svg>`;
+        renderRisks();
+        document.getElementById('footer').textContent =
+          `BlockerGraph · deterministic rules engine — no LLM scoring; every risk above states the rule and evidence that fired it. Source: ${data.source}.`;
+      }
+
       document.addEventListener('click', (ev) => {
         const chip = ev.target.closest('.chip');
         const node = ev.target.closest('.node');
@@ -229,10 +249,29 @@
         const key = chip?.dataset.key || node?.dataset.key;
         if (key) { filterKey = filterKey === key ? null : key; renderRisks(); }
       });
-      renderRisks();
 
-      document.getElementById('footer').textContent =
-        `BlockerGraph · deterministic rules engine — no LLM scoring; every risk above states the rule and evidence that fired it. Preview data: ${data.source}.`;
+      // Analyse must call the resolver in-page: a plain form GET reloads the
+      // Forge iframe and the query params do not survive, so the live path
+      // was unreachable from the UI.
+      picker.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const projectKey = picker.project.value.trim();
+        const version = picker.version.value.trim();
+        document.getElementById('subtitle').textContent =
+          `Analysing ${projectKey || '(no project)'} ${version || ''} …`;
+        try {
+          render(await loadData(projectKey, version));
+        } catch (e) {
+          document.getElementById('subtitle').innerHTML =
+            `<span class="err">Could not load the risk report (${esc(e.message)}).</span>`;
+        }
+      });
+
+      render(await loadData(params.get('project') || '', params.get('version') || '').catch((e) => {
+        document.getElementById('subtitle').innerHTML =
+          `<span class="err">Could not load the risk report (${esc(e.message)}).</span>`;
+        throw e;
+      }));
     </script>
   </body>
 </html>
