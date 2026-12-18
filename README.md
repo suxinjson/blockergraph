@@ -130,6 +130,17 @@ the Jira REST mapper (both link directions, non-Blocks links dropped,
 `docKeys` handling), the Graph node mapper, the mock adapter contract, and
 the graph layout (critical-path layering, edge flagging, no node overlap).
 
+## Install (judges)
+
+Production is deployed. Install from the judge installation link on the
+Devpost submission form (Sharing enabled in the Developer Console; the link
+is pasted into the form, not this repo, so it can be rotated). Or look
+without installing: the app is live on the Codegeist demo site
+<https://one-atlas-nqxr.atlassian.net> — BlockerGraph global page under Jira
+Apps, try project PLAT, fixVersion Alpha.
+
+Privacy policy: [PRIVACY.md](PRIVACY.md). Support contact: imn@muse.ai.
+
 ## What is NOT done yet
 
 1. **Judge installation link:** production is deployed; enabling Sharing in
