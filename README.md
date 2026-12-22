@@ -2,11 +2,11 @@
 
 > Codegeist 2026 entry (Apps for Software Teams; bonus: Teamwork Graph
 > integration). **Status: submitted to Codegeist 2026 on Dec 21, 2026 —
-> deployed and live-verified (2026-12-09), production v2.1.0,
+> deployed and live-verified (2026-12-09), production v2.2.0,
 > development v2.4.0 on the Codegeist demo site
 > (one-atlas-nqxr.atlassian.net). Global page, issue panel and Rovo agent
 > verified against live seeded data (PLAT / Alpha: 500 issues, score 15).
-> 41/41 tests. Judge installation link is on the Devpost submission form;
+> 42/42 tests. Judge installation link is on the Devpost submission form;
 > demo video: https://youtu.be/hCfHGcLRu1U. Remaining: Teamwork Graph
 > persisted Cypher registration (execution code shipped, see
 > src/teamwork-graph.js); the report already consumes a Teamwork Graph
