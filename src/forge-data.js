@@ -122,3 +122,33 @@ export async function probeTeamworkGraph(requestTeamworkGraph) {
     return false;
   }
 }
+
+/**
+ * Curated Teamwork Graph query (no registration needed): work items
+ * assigned to a user, via the official `atlassianUserAssignedJiraWorkItems`
+ * field. Used to enrich the risk report with Graph context — how much
+ * other work the busiest blocker owner carries. Fail-soft: returns null on
+ * any error/missing scope, never throws.
+ */
+export async function fetchGraphAssigneeLoad(requestTeamworkGraph, accountId) {
+  if (typeof requestTeamworkGraph !== 'function' || !accountId) return null;
+  try {
+    const res = await requestTeamworkGraph(
+      `query blockergraph_assignee_load($userId: ID!) {
+         atlassianUserAssignedJiraWorkItems(userId: $userId, first: 25) {
+           edges { node { __typename ... on JiraWorkItem { key } } }
+           pageInfo { hasNextPage }
+         }
+       }`,
+      { userId: `ari:cloud:identity::user/${accountId}` },
+    );
+    const json = typeof res?.json === 'function' ? await res.json() : res;
+    if (json?.errors?.length) return null;
+    const conn = json?.data?.atlassianUserAssignedJiraWorkItems;
+    if (!conn || !Array.isArray(conn.edges)) return null;
+    const keys = conn.edges.map((e) => e?.node?.key).filter(Boolean);
+    return { count: keys.length, hasMore: Boolean(conn.pageInfo?.hasNextPage), keys };
+  } catch {
+    return null;
+  }
+}

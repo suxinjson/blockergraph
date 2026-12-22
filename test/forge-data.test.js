@@ -6,6 +6,7 @@ import {
   missingLinkedKeys,
   fetchVersionIssues,
   probeTeamworkGraph,
+  fetchGraphAssigneeLoad,
 } from '../src/forge-data.js';
 
 function rawIssue(key, { blocks = [], blockedBy = [], assignee = 'Alice Chen' } = {}) {
@@ -80,4 +81,19 @@ test('probeTeamworkGraph: true only on a real echo answer, never throws', async 
   assert.equal(await probeTeamworkGraph(async () => ok({ data: {} })), false);
   assert.equal(await probeTeamworkGraph(async () => { throw new Error('no scope'); }), false);
   assert.equal(await probeTeamworkGraph(undefined), false);
+});
+
+test('fetchGraphAssigneeLoad: curated query parses keys, fail-soft on error', async () => {
+  const fake = async (q, vars) => {
+    assert.match(q, /atlassianUserAssignedJiraWorkItems/);
+    assert.equal(vars.userId, 'ari:cloud:identity::user/acc-1');
+    return ok({ data: { atlassianUserAssignedJiraWorkItems: {
+      edges: [{ node: { key: 'PLAT-1' } }, { node: { key: 'PLAT-2' } }],
+      pageInfo: { hasNextPage: true },
+    } } });
+  };
+  assert.deepEqual(await fetchGraphAssigneeLoad(fake, 'acc-1'),
+    { count: 2, hasMore: true, keys: ['PLAT-1', 'PLAT-2'] });
+  assert.equal(await fetchGraphAssigneeLoad(async () => { throw new Error('x'); }, 'acc-1'), null);
+  assert.equal(await fetchGraphAssigneeLoad(fake, null), null);
 });

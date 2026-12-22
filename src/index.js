@@ -28,6 +28,7 @@ import {
   fetchIssueGraph,
   fetchProjectIssues,
   probeTeamworkGraph,
+  fetchGraphAssigneeLoad,
 } from './forge-data.js';
 import { fetchGraphBlockEdges, mergeGraphEdges } from './teamwork-graph.js';
 import { mockIssues, MOCK_PROJECT, MOCK_VERSION } from './mock/demo-data.js';
@@ -77,13 +78,25 @@ export async function getVersionRisk({ projectKey, version } = {}) {
     fetched.map((i) => i.key),
   );
   const issues = mergeGraphEdges(fetched, graphEdges);
+  // Curated Teamwork Graph context (no registration needed): how much
+  // assigned work the busiest blocker owner carries, per the Graph.
+  const blockerOwners = issues.filter(
+    (i) => i.assigneeAccountId && (i.links || []).some((l) => l.type === 'blocks'),
+  );
+  const graphLoad = blockerOwners.length
+    ? await fetchGraphAssigneeLoad(requestTeamworkGraph, blockerOwners[0].assigneeAccountId)
+    : null;
+  const graphContext = graphLoad
+    ? `; Teamwork Graph curated query: blocker owner ${blockerOwners[0].assignee} ` +
+      `has ${graphLoad.count}${graphLoad.hasMore ? '+' : ''} assigned work items in the Graph`
+    : '';
   return {
     project: projectKey,
     version,
     source: graphEdges
       ? `live Jira issue links + Teamwork Graph persisted Cypher traversal (${graphEdges.length} blocks edges)`
       : graphOk
-        ? 'live Jira issue links (Teamwork Graph endpoint reachable; persisted Cypher traversal pending registration)'
+        ? `live Jira issue links (Teamwork Graph endpoint reachable; persisted Cypher traversal pending registration)${graphContext}`
         : 'live Jira issue links (Teamwork Graph not answering — scopes not granted or Preview unavailable)',
     demo: false,
     issues: graphIssuesOf(issues),

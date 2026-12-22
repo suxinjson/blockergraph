@@ -85,6 +85,7 @@ export function mapJiraIssue(raw, options = {}) {
     status: fields.status?.name || 'Unknown',
     statusCategory: mapStatusCategory(fields),
     assignee: fields.assignee?.displayName || null,
+    assigneeAccountId: fields.assignee?.accountId || null,
     updated: fields.updated || null,
     created: fields.created || null,
     priority: fields.priority?.name || 'Medium',
