@@ -1,14 +1,15 @@
 # BlockerGraph — Release Risk Radar for Jira
 
-> Codegeist 2026 entry (Apps for Software Teams; bonus targets: Teamwork Graph
-> integration, Best Agents, Atlassian MCP). Submission deadline: Dec 22, 2026
-> 12:00 PT. **Status: deployed and live-verified (2026-12-09) — production v2.1.0,
+> Codegeist 2026 entry (Apps for Software Teams; bonus: Teamwork Graph
+> integration). **Status: submitted to Codegeist 2026 on Dec 21, 2026 —
+> deployed and live-verified (2026-12-09), production v2.1.0,
 > development v2.4.0 on the Codegeist demo site
 > (one-atlas-nqxr.atlassian.net). Global page, issue panel and Rovo agent
 > verified against live seeded data (PLAT / Alpha: 500 issues, score 15).
-> 41/41 tests. Remaining: judge installation link (enable Sharing in the
-> Developer Console), Teamwork Graph persisted Cypher registration
-> (execution code shipped, see src/teamwork-graph.js), demo video.**
+> 41/41 tests. Judge installation link is on the Devpost submission form;
+> demo video: https://youtu.be/hCfHGcLRu1U. Remaining: Teamwork Graph
+> persisted Cypher registration (execution code shipped, see
+> src/teamwork-graph.js).**
 
 ## What it is
 
@@ -143,11 +144,8 @@ Privacy policy: [PRIVACY.md](PRIVACY.md). Support contact: imn@muse.ai.
 
 ## What is NOT done yet
 
-1. **Judge installation link:** production is deployed; enabling Sharing in
-   the Developer Console (Distribution) mints the link.
-2. **Teamwork Graph persisted Cypher registration:** execution code is
+1. **Teamwork Graph persisted Cypher registration:** execution code is
    shipped and tested (`src/teamwork-graph.js`); registering the query
    against the app and pasting the returned queryKey is the remaining step.
    Until then the blocking graph is built from Jira REST links and every
    report states its source.
-3. **Demo video + Devpost submission** (deadline Dec 22, 2026 12:00 PT).
