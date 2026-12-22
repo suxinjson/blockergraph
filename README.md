@@ -9,7 +9,8 @@
 > 41/41 tests. Judge installation link is on the Devpost submission form;
 > demo video: https://youtu.be/hCfHGcLRu1U. Remaining: Teamwork Graph
 > persisted Cypher registration (execution code shipped, see
-> src/teamwork-graph.js).**
+> src/teamwork-graph.js); the report already consumes a Teamwork Graph
+> curated query (blocker-owner assigned load) at runtime.**
 
 ## What it is
 
